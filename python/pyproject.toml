@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "smoke-verify"
-version = "0.1.0"
-description = "Offline verifier for smoke.attestation.v0 tamper-evident AI-agent action logs"
+version = "0.2.0"
+description = "Offline verifier for smoke.attestation.v0/v0.1 tamper-evident AI-agent action logs"
 readme = {file = "README.md", content-type = "text/markdown"}
 license = {text = "Apache-2.0"}
 # `python/LICENSE` is a copy of the repo-root LICENSE. The copy is required,

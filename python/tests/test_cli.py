@@ -37,9 +37,11 @@ def test_verify_require_ended_flags_unended(trusted_fp, capsys):
 
 
 def test_verify_all_directory(trusted_fp, capsys):
+    # Four golden chains now: three v0 + one v0.1, all under the same test key,
+    # so a single pinned anchor verifies the whole directory across versions.
     rc = main(["verify-all", str(CHAINS_DIR), "--trusted-spki-sha256", trusted_fp])
     assert rc == 0
-    assert "3/3 valid" in capsys.readouterr().out
+    assert "4/4 valid" in capsys.readouterr().out
 
 
 def test_inspect_unpinned_never_says_valid(basic_chain, capsys):

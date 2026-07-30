@@ -1,6 +1,6 @@
 # smoke-verify
 
-**Offline verifier for tamper-evident AI-agent action logs (`smoke.attestation.v0`).**
+**Offline verifier for tamper-evident AI-agent action logs (`smoke.attestation.v0` and `v0.1`).**
 
 Every tool call an agent makes becomes a signed, hash-chained record. This
 repository holds the *verifier* side: given a log and the signer's public-key
@@ -138,9 +138,20 @@ Changing any rule is a new version, never an in-place edit.
 bytes, entry hash, signed digest — including a `timestamp_unix_ns = 2⁶⁴−1`
 fixture that catches IEEE-754 rounding in ports) and complete signed chains
 under a loudly-labeled **test-only** key. Conformance is against these
-committed bytes. This release verifies **v0 only** and refuses other versions
-loudly; later contract versions ship together with their specs and fixtures
-or not at all.
+committed bytes. This release verifies **v0 and v0.1** — each with a published
+spec (`spec/attestation-v0.md`, `spec/attestation-v0.1.md`) and committed
+golden fixtures — and refuses any other version loudly. A contract version is
+supported here exactly when its spec and fixtures are published, never before;
+`v0.2` is not yet published and fails closed.
+
+**v0.1** adds privacy-preserving payload commitments (keyed HMACs instead of
+plain hashes — a log can be published without exposing payloads, and destroying
+the commit key makes them permanently unopenable) and a `provenance_grade`
+label (`asserted` / `witnessed` / `enforced`), which the verifier reports but
+never treats as a trust elevation. The verifier never holds the commit key;
+commitments are checked as opaque bytes bound by the signature. Use
+`verify_log_any(path, ...)` (Python) or `smoke-verify verify <log>` (CLI) to
+verify either version after fail-closed detection.
 
 ## Where's the writer?
 

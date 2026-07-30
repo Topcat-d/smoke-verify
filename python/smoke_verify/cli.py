@@ -697,7 +697,7 @@ def cmd_tamper(args: argparse.Namespace) -> int:
 def _build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
         prog="smoke-verify",
-        description="Offline verifier for smoke.attestation.v0 tamper-evident agent action logs",
+        description="Offline verifier for smoke.attestation.v0/v0.1 tamper-evident agent action logs",
     )
     sub = p.add_subparsers(dest="command", required=True)
 
