@@ -20,7 +20,6 @@ from typing import Any, Callable, Union
 from .envelope import HEADER_TYPE, AttestationEnvelopeV0, ChainHeaderV0
 from .envelope_v0_1 import AttestationEnvelopeV0_1, ChainHeaderV0_1
 from .schema import VERSION as VERSION_V0
-from .schema import AttestationError
 from .schema_v0_1 import VERSION as VERSION_V0_1
 from .verify import verify_log
 from .verify_v0_1 import verify_log_v0_1
@@ -42,9 +41,9 @@ _VERIFIERS: dict[str, Callable[..., Any]] = {
     VERSION_V0: verify_log,
     VERSION_V0_1: verify_log_v0_1,
 }
-_HEADER_CLASSES = {VERSION_V0: ChainHeaderV0, VERSION_V0_1: ChainHeaderV0_1}
-_ENVELOPE_CLASSES = {VERSION_V0: AttestationEnvelopeV0,
-                     VERSION_V0_1: AttestationEnvelopeV0_1}
+_HEADER_CLASSES: dict[str, Any] = {VERSION_V0: ChainHeaderV0, VERSION_V0_1: ChainHeaderV0_1}
+_ENVELOPE_CLASSES: dict[str, Any] = {VERSION_V0: AttestationEnvelopeV0,
+                                     VERSION_V0_1: AttestationEnvelopeV0_1}
 
 
 class UnknownVersionError(ValueError):

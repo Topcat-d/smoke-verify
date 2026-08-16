@@ -1,0 +1,41 @@
+name: codeql
+
+# Static analysis on the verifier itself. The threat model here is unusual: this
+# code's whole job is parsing hostile input (a log supplied by the party whose
+# behaviour is in dispute), so the interesting findings are in the parsers —
+# the hand-rolled DER/ASN.1 reader, the JSONL loader, the RFC 3161 walk.
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  schedule:
+    # Catch newly-published rules against unchanged code.
+    - cron: "27 4 * * 1"
+
+permissions:
+  contents: read
+
+jobs:
+  analyze:
+    runs-on: ubuntu-latest
+    permissions:
+      security-events: write   # required to upload the SARIF results
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        language: [python, javascript-typescript]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
+
+      - name: Initialize CodeQL
+        uses: github/codeql-action/init@f3712979fa5f215279b101dd0a2e3bdfb4353324  # v3
+        with:
+          languages: ${{ matrix.language }}
+          queries: security-extended
+
+      - name: Analyze
+        uses: github/codeql-action/analyze@f3712979fa5f215279b101dd0a2e3bdfb4353324  # v3
+        with:
+          category: /language:${{ matrix.language }}

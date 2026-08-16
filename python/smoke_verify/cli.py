@@ -258,8 +258,8 @@ def cmd_inspect(args: argparse.Namespace) -> int:
     n = args.last if args.last and args.last > 0 else len(envs)
     shown = envs[-n:]
     print(f"\nlast {len(shown)} event(s):")
-    for e in shown:
-        r = e.record
+    for env in shown:
+        r = env.record
         tool = r.tool_name or "-"
         out = "" if r.tool_output_sha256 is None else f" out={r.tool_output_sha256[:8]}"
         print(f"  #{r.sequence:<5} {r.event_type:<14} {tool:<10} "
@@ -396,17 +396,17 @@ def _build_summary(
         }
 
     events = []
-    for e in envs:
+    for env in envs:
         ev: dict[str, Any] = {
-            "sequence": e.record.sequence,
-            "event_type": e.record.event_type,
-            "tool_name": e.record.tool_name,
-            "tool_input_sha256": e.record.tool_input_sha256,
-            "tool_output_sha256": e.record.tool_output_sha256,
-            "timestamp_unix_ns": e.record.timestamp_unix_ns,   # exact int, agent-consumable
-            "timestamp_iso": _fmt_ns(e.record.timestamp_unix_ns),
-            "cwd": e.record.cwd,
-            "entry_hash": e.entry_hash,
+            "sequence": env.record.sequence,
+            "event_type": env.record.event_type,
+            "tool_name": env.record.tool_name,
+            "tool_input_sha256": env.record.tool_input_sha256,
+            "tool_output_sha256": env.record.tool_output_sha256,
+            "timestamp_unix_ns": env.record.timestamp_unix_ns,   # exact int, agent-consumable
+            "timestamp_iso": _fmt_ns(env.record.timestamp_unix_ns),
+            "cwd": env.record.cwd,
+            "entry_hash": env.entry_hash,
         }
         events.append(ev)
 

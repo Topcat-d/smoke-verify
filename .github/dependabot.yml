@@ -1,0 +1,24 @@
+version: 2
+
+# Pinning actions to SHAs (see the workflows) is only safe if something bumps
+# them — an unmaintained pin is a stale pin. Dependabot rewrites the SHA and the
+# trailing `# v4` comment together, so review the diff, not just the tag.
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: "ci"
+
+  - package-ecosystem: pip
+    directory: /python
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: "deps"
+    # `cryptography` is the only runtime dependency and it carries the ECDSA
+    # verification path. Treat its updates as security-relevant, not routine.
+    labels:
+      - dependencies
+      - security-review-needed

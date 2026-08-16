@@ -57,7 +57,41 @@ smoke-verify = "smoke_verify.cli:main"
 
 [project.optional-dependencies]
 dev = ["pytest>=8"]
+lint = ["ruff>=0.6", "mypy>=1.11"]
 
 [tool.setuptools.packages.find]
 where = ["."]
 include = ["smoke_verify*"]
+
+# Ship the inline type hints to consumers (PEP 561). Without this marker every
+# annotation in the package is invisible to a downstream type checker.
+[tool.setuptools.package-data]
+smoke_verify = ["py.typed"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py310"
+
+[tool.ruff.lint]
+# Bug-hunting rules, NOT style. This package targets Python 3.10+ and uses
+# `Optional[X]` / `List[X]` deliberately; ruff's default set wants ~100
+# annotation rewrites that change no behavior. Churning a verifier's source to
+# satisfy a formatter buries real diffs and buys nothing, so the gate is
+# pyflakes (F), the pycodestyle errors that are actually bugs (E9),
+# flake8-bugbear (B) and the security lints (S).
+select = ["E9", "F", "B", "S"]
+
+[tool.ruff.lint.per-file-ignores]
+# S101: pytest IS assertions. S603/S607: the git-mirror tests deliberately
+# invoke `git` from PATH — that is the behavior under test, not a finding.
+"tests/*" = ["S101", "S603", "S607"]
+# S603/S607: the git mirror shells out to `git` by design (documented in the
+# module); S112: a non-canonical hash-search candidate simply is not the
+# original, so `continue` is the correct handling and is annotated inline.
+"smoke_verify/witness.py" = ["S603", "S607"]
+"smoke_verify/localize.py" = ["S112"]
+
+[tool.mypy]
+python_version = "3.10"
+files = ["smoke_verify"]
+ignore_missing_imports = true

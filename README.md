@@ -1,5 +1,11 @@
 # smoke-verify
 
+[![ci](https://github.com/Topcat-d/smoke-verify/actions/workflows/ci.yml/badge.svg)](https://github.com/Topcat-d/smoke-verify/actions/workflows/ci.yml)
+[![codeql](https://github.com/Topcat-d/smoke-verify/actions/workflows/codeql.yml/badge.svg)](https://github.com/Topcat-d/smoke-verify/actions/workflows/codeql.yml)
+[![PyPI](https://img.shields.io/pypi/v/smoke-verify.svg)](https://pypi.org/project/smoke-verify/)
+[![Python](https://img.shields.io/pypi/pyversions/smoke-verify.svg)](https://pypi.org/project/smoke-verify/)
+[![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
+
 **Offline verifier for tamper-evident AI-agent action logs (`smoke.attestation.v0` and `v0.1`).**
 
 Every tool call an agent makes becomes a signed, hash-chained record. This

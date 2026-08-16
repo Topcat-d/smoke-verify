@@ -5,6 +5,15 @@ on:
     branches: [main]
   pull_request:
 
+# Least privilege by default: nothing here needs write access to the repo.
+permissions:
+  contents: read
+
+# Actions are pinned to commit SHAs, not tags. A tag is mutable — whoever
+# controls the action repo can repoint `@v4` at new code, and this repository
+# publishes a *verifier* to PyPI. A compromised action in the same repo as the
+# release workflow is a supply-chain path straight into the artifact people use
+# to check their evidence. Dependabot (.github/dependabot.yml) bumps these.
 jobs:
   python:
     strategy:
@@ -14,8 +23,8 @@ jobs:
         python: ["3.10", "3.12"]
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065  # v5
         with:
           python-version: ${{ matrix.python }}
       - run: pip install ./python[dev]
@@ -26,6 +35,21 @@ jobs:
       - run: smoke-verify verify-all conformance/chains --trusted-spki-sha256 f758402958548503ac391ad9859dea4f8f1a2137d3cbee3069bc1f2a5ab23da9
       - run: smoke-verify tamper conformance/chains/valid_basic.jsonl -o ${{ runner.temp }}/tampered.jsonl
 
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065  # v5
+        with:
+          python-version: "3.12"
+      - run: pip install ./python[lint]
+      # Bug rules only (pyflakes/bugbear/security) — see [tool.ruff] in
+      # python/pyproject.toml for why style rules are deliberately not a gate.
+      - run: ruff check .
+        working-directory: python
+      - run: mypy
+        working-directory: python
+
   typescript:
     strategy:
       fail-fast: false
@@ -33,9 +57,26 @@ jobs:
         os: [ubuntu-latest, windows-latest]
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020  # v4
         with:
           node-version: "22"
+      # No install step and no lockfile on purpose: the TS verifier is
+      # zero-dependency, runtime AND dev. Node 22 runs the .ts sources natively.
       - run: npm test
         working-directory: ts
+
+  # Both verifiers must agree on every committed vector. A log one accepts and
+  # the other rejects is a divergence bug regardless of which side is lenient.
+  cross-implementation-parity:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065  # v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020  # v4
+        with:
+          node-version: "22"
+      - run: pip install ./python[dev]
+      - run: python scripts/parity_check.py
