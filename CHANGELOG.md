@@ -4,7 +4,11 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 Versioning is on the *package*; the **wire contract** is versioned separately
 and independently (`smoke.attestation.v0`, `v0.1`) and is never edited in place.
 
-## [Unreleased]
+## [0.2.0] — 2026-08-16
+
+**First release published to PyPI.** `0.1.0` was packaged, tagged and
+release-drafted but never uploaded, so `pip install smoke-verify` starts here.
+This release verifies both `smoke.attestation.v0` and `v0.1`.
 
 ### Security — declared vs. verified
 
@@ -60,6 +64,11 @@ fix belongs in whatever produced it.
 
 ### Added
 
+- Verification of `smoke.attestation.v0.1`: privacy-preserving payload
+  commitments (keyed HMAC instead of plain hashes, so a log can be published
+  without exposing payloads and destroying the commit key makes them
+  permanently unopenable) and a `provenance_grade` label that the verifier
+  reports but never treats as a trust elevation.
 - `scripts/parity_check.py` — differential Python/TypeScript harness, wired
   into CI as its own job.
 - Regression coverage for every gap above: `python/tests/test_contract_assertions.py`
@@ -83,12 +92,7 @@ fix belongs in whatever produced it.
   workflow holds an OIDC identity that can publish to PyPI.
 - PyPI publishing now emits PEP 740 attestations (`attestations: true`).
 
-## [0.2.0] — 2026-08-15
-
-- Verify `smoke.attestation.v0.1`: privacy-preserving payload commitments
-  (keyed HMAC) and a reported-never-trusted `provenance_grade`.
-
-## [0.1.0] — 2026-07-30
+## [0.1.0] — 2026-07-30 — *never published to PyPI*
 
 - First packaged release: `smoke.attestation.v0` verifier, CLI
   (`verify`/`verify-all`/`inspect`/`diff`/`anchor`/`export`/`tamper`),
