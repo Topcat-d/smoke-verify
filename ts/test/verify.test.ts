@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 
-import { canonicalize, entryHash, parseLossless, sha256, DOMAIN_TAG } from "../src/canonical.ts";
+import { canonicalize, entryHash, parseLossless, sha256, DOMAIN_TAG, VERSION } from "../src/canonical.ts";
 import { verifyLog } from "../src/verify.ts";
 import { localizeEntry } from "../src/localize.ts";
 
@@ -35,12 +35,28 @@ for (const f of readdirSync(RECORDS).filter((f) => f.endsWith(".json"))) {
 
 // --- golden chains verify (pinned) ------------------------------------------
 
-for (const name of Object.keys(manifest.chains)) {
+// This port implements v0 only. A v0.1 chain is not a failure to fix by
+// loosening the verifier — it must be REFUSED loudly (see the unsupported-
+// version test below), so drive this loop from the chain's declared version.
+const V0_CHAINS = Object.keys(manifest.chains).filter(
+  (n) => manifest.chains[n].version === undefined || manifest.chains[n].version === VERSION,
+);
+assert.ok(V0_CHAINS.length > 0, "manifest lists no v0 chains");
+
+for (const name of V0_CHAINS) {
   test(`golden chain verifies pinned: ${name}`, () => {
     const res = verifyLog(path.join(CHAINS, name), { trustedSpkiSha256: TRUSTED_FP });
     assert.equal(res.ok, true, res.reason ?? "");
     assert.equal(res.count, manifest.chains[name].entries);
     assert.equal(res.ended, manifest.chains[name].ended);
+  });
+}
+
+for (const name of Object.keys(manifest.chains).filter((n) => !V0_CHAINS.includes(n))) {
+  test(`unsupported contract version refused, not guessed at: ${name}`, () => {
+    const res = verifyLog(path.join(CHAINS, name), { trustedSpkiSha256: TRUSTED_FP });
+    assert.equal(res.ok, false);
+    assert.match(res.reason ?? "", /unsupported contract version/);
   });
 }
 
@@ -103,3 +119,114 @@ test("truncated final line fails closed", () => {
   assert.equal(res.ok, false);
   assert.match(res.reason ?? "", /malformed|truncated/);
 });
+
+// --- declared contract fields must match what is actually verified ----------
+//
+// Mirrors python/tests/test_contract_assertions.py one-for-one. Both verifiers
+// must reject the SAME inputs: a log one accepts and the other refuses is a
+// cross-implementation divergence, which SECURITY.md treats as a real bug.
+
+/** Rewrite one envelope line, preserving uint64s (JSON.parse would round them). */
+function rewriteEnvelope(line: string, mutate: (env: any) => void): string {
+  const env = parseLossless(line) as any;
+  mutate(env);
+  const rec = canonicalize(env.record).toString("utf8");
+  return `{"entry_hash":${JSON.stringify(env.entry_hash)},"public_key":${JSON.stringify(env.public_key)},`
+    + `"record":${rec},"signature":${JSON.stringify(env.signature)}}`;
+}
+
+function withEnvelope(mutate: (env: any) => void): string {
+  return tamperCopy((lines) => { lines[1] = rewriteEnvelope(lines[1], mutate); });
+}
+
+function withHeader(mutate: (h: any) => void): string {
+  // The header carries only strings, so plain JSON round-tripping is lossless.
+  return tamperCopy((lines) => {
+    const h = JSON.parse(lines[0]);
+    mutate(h);
+    lines[0] = JSON.stringify(h);
+  });
+}
+
+function expectRejected(p: string, pattern: RegExp) {
+  const res = verifyLog(p, { trustedSpkiSha256: TRUSTED_FP });
+  assert.equal(res.ok, false, "expected rejection, got VALID");
+  assert.match(res.reason ?? "", pattern);
+}
+
+test("signature.alg must match what is verified", () => {
+  expectRejected(withEnvelope((e) => { e.signature.alg = "ECDSA-P521-SHA512"; }), /signature\.alg/);
+});
+
+test("signature.encoding must match", () => {
+  expectRejected(withEnvelope((e) => { e.signature.encoding = "der"; }), /signature\.encoding/);
+});
+
+test("public_key.alg must match", () => {
+  expectRejected(withEnvelope((e) => { e.public_key.alg = "Ed25519"; }), /public_key\.alg/);
+});
+
+for (const [label, mangle] of [
+  ["surrounding whitespace", (h: string) => `  ${h}  `],
+  ["underscore", (h: string) => h.slice(0, 8) + "_" + h.slice(8)],
+  ["0x prefix", (h: string) => "0x" + h.slice(2)],
+  ["uppercase", (h: string) => h.toUpperCase()],
+  ["short by one", (h: string) => h.slice(0, -1)],
+] as [string, (h: string) => string][]) {
+  test(`signature.r is strict hex32: ${label}`, () => {
+    // Buffer.from(x,"hex") TRUNCATES silently rather than throwing, so without
+    // an explicit regex these produced a wrong-length signature and a confusing
+    // "does not verify" instead of a precise structural reason.
+    expectRejected(withEnvelope((e) => { e.signature.r = mangle(e.signature.r); }), /signature\.r/);
+  });
+}
+
+test("entry_hash must be hex32", () => {
+  expectRejected(withEnvelope((e) => { e.entry_hash = "not-a-hash"; }), /entry_hash/);
+});
+
+test("record field values are validated, not merely present", () => {
+  // validateRecord existed but was never called from the verify path, so an
+  // out-of-contract enum verified here while Python rejected it.
+  expectRejected(withEnvelope((e) => { e.record.actor = "hacker"; }), /actor/);
+});
+
+for (const [field, bogus] of [["alg", "RSA-2048"], ["hash", "MD5"], ["sig_alg", "RSA-PKCS1-MD5"]]) {
+  test(`header.${field} claim must match`, () => {
+    expectRejected(withHeader((h) => { h[field] = bogus; }), new RegExp(`header\\.${field}`));
+  });
+}
+
+test("absent header algorithm fields keep the documented default", () => {
+  // Not spec'd as required: absence makes no false claim, so this stays VALID.
+  const p = withHeader((h) => { delete h.alg; delete h.hash; delete h.sig_alg; });
+  const res = verifyLog(p, { trustedSpkiSha256: TRUSTED_FP });
+  assert.equal(res.ok, true, res.reason ?? "");
+});
+
+test("header version relabel is refused", () => {
+  expectRejected(withHeader((h) => { h.version = "smoke.attestation.v0.2"; }),
+    /unsupported contract version/);
+});
+
+for (const key of ["signature", "public_key"]) {
+  test(`null ${key} fails closed instead of crashing`, () => {
+    // `"alg" in null` throws TypeError; fail-closed means REPORTING, not dying.
+    const p = tamperCopy((lines) => {
+      const env = parseLossless(lines[1]) as any;
+      const rec = canonicalize(env.record).toString("utf8");
+      const parts: Record<string, string> = {
+        entry_hash: JSON.stringify(env.entry_hash),
+        public_key: JSON.stringify(env.public_key),
+        record: rec,
+        signature: JSON.stringify(env.signature),
+      };
+      parts[key] = "null";
+      lines[1] = `{"entry_hash":${parts.entry_hash},"public_key":${parts.public_key},`
+        + `"record":${parts.record},"signature":${parts.signature}}`;
+    });
+    const res = verifyLog(p, { trustedSpkiSha256: TRUSTED_FP });
+    assert.equal(res.ok, false);
+    assert.match(res.reason ?? "", new RegExp(`${key} is not an object`));
+  });
+}

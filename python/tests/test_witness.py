@@ -12,12 +12,34 @@ import subprocess
 import pytest
 
 from smoke_verify.cli import main
-from smoke_verify.witness import GitMirrorWitness, verify_anchor_witnesses
+from smoke_verify.witness import GitMirrorWitness, TSAClient, verify_anchor_witnesses
 
 from .conftest import CONFORMANCE
 
 ANCHORS = CONFORMANCE / "anchors"
 CHAIN = CONFORMANCE / "chains" / "valid_basic.jsonl"
+
+
+@pytest.mark.parametrize("url", [
+    "file:///etc/passwd",       # urlopen honours file: — would read a local file
+    "ftp://example.invalid/x",
+    "/etc/passwd",              # no scheme at all
+    "data:application/timestamp-reply;base64,AAAA",
+])
+def test_tsa_url_must_be_http_s(url):
+    """A witness only means something if it came from a party the operator does
+    NOT control. urlopen() accepts file:/ftp:/data: handlers, so an unrestricted
+    --tsa-url lets a local artifact masquerade as trusted time."""
+    with pytest.raises(ValueError, match="not allowed"):
+        TSAClient(url)
+
+
+@pytest.mark.parametrize("url", [
+    "http://timestamp.digicert.com",
+    "https://timestamp.sigstore.dev/api/v1/timestamp",
+])
+def test_real_tsa_urls_still_accepted(url):
+    assert TSAClient(url).url == url
 
 
 def _load(name: str) -> dict:

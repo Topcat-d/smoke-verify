@@ -15,8 +15,21 @@ import json
 from dataclasses import dataclass
 from typing import Any
 
-from .envelope import HASH_ALG, HEADER_TYPE, PublicKeyRefV0, SignatureV0
-from .schema import SIGNATURE_ALG, AttestationError
+from .envelope import (
+    HASH_ALG,
+    HEADER_TYPE,
+    PublicKeyRefV0,
+    SignatureV0,
+    _require_const,
+    _require_hex_der,
+)
+from .schema import (
+    PUBLIC_KEY_ALG,
+    SIGNATURE_ALG,
+    AttestationError,
+    _require_hex32,
+    _require_str,
+)
 from .schema_v0_1 import VERSION, AttestationRecordV0_1
 
 
@@ -41,9 +54,12 @@ class AttestationEnvelopeV0_1:
 
     @classmethod
     def from_dict(cls, d: dict[str, Any]) -> "AttestationEnvelopeV0_1":
+        if not isinstance(d, dict):
+            raise AttestationError(f"envelope must be an object, got {type(d).__name__}")
         for k in ("record", "entry_hash", "signature", "public_key"):
             if k not in d:
                 raise AttestationError(f"envelope missing {k!r}")
+        _require_hex32("entry_hash", d["entry_hash"], nullable=False)
         return cls(
             record=AttestationRecordV0_1.from_dict(d["record"]),
             entry_hash=d["entry_hash"],
@@ -87,6 +103,8 @@ class ChainHeaderV0_1:
 
     @classmethod
     def from_dict(cls, d: dict[str, Any]) -> "ChainHeaderV0_1":
+        if not isinstance(d, dict):
+            raise AttestationError(f"header must be an object, got {type(d).__name__}")
         if d.get("type") != HEADER_TYPE:
             raise AttestationError(f"not a chain header (type={d.get('type')!r})")
         for k in ("version", "session_id", "key_id", "spki_der_hex", "spki_sha256"):
@@ -95,12 +113,23 @@ class ChainHeaderV0_1:
         if d["version"] != VERSION:
             raise AttestationError(
                 f"header version must be {VERSION!r}, got {d['version']!r}")
+        _require_str("header.session_id", d["session_id"], allow_empty=False)
+        _require_str("header.key_id", d["key_id"], allow_empty=False)
+        _require_hex_der("header.spki_der_hex", d["spki_der_hex"])
+        _require_hex32("header.spki_sha256", d["spki_sha256"], nullable=False)
+        # Present => it is a claim about how this log was signed; match or fail.
+        if "alg" in d:
+            _require_const("header.alg", d["alg"], PUBLIC_KEY_ALG)
+        if "hash" in d:
+            _require_const("header.hash", d["hash"], HASH_ALG)
+        if "sig_alg" in d:
+            _require_const("header.sig_alg", d["sig_alg"], SIGNATURE_ALG)
         return cls(
             session_id=d["session_id"],
             key_id=d["key_id"],
             spki_der_hex=d["spki_der_hex"],
             spki_sha256=d["spki_sha256"],
-            alg=d.get("alg", "P-256"),
+            alg=d.get("alg", PUBLIC_KEY_ALG),
             hash=d.get("hash", HASH_ALG),
             sig_alg=d.get("sig_alg", SIGNATURE_ALG),
             version=d["version"],

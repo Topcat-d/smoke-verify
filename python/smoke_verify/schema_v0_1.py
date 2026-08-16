@@ -167,6 +167,8 @@ class AttestationRecordV0_1:
 
     @classmethod
     def from_dict(cls, d: dict[str, Any]) -> "AttestationRecordV0_1":
+        if not isinstance(d, dict):
+            raise AttestationError(f"record must be an object, got {type(d).__name__}")
         missing = [f for f in RECORD_FIELDS if f not in d]
         if missing:
             raise AttestationError(f"record missing fields: {missing}")

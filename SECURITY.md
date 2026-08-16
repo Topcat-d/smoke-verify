@@ -14,8 +14,15 @@ Highest-value reports for a verifier:
   missed, version confusion).
 - **Fail-open behavior**: any path where a malformed input is silently
   skipped instead of failing the verification.
+- **Declared vs verified**: any field in which a log *declares* an algorithm,
+  encoding or contract version that the verifier parses and then does not
+  check. Not a forgery path on its own — the signature still has to verify —
+  but an artifact that says one thing beside a green result is checked as
+  another is exactly the failure this tool exists to prevent.
 - Canonicalization divergence between the Python and TypeScript
-  implementations (same bytes, different verdicts).
+  implementations (same bytes, different verdicts). `scripts/parity_check.py`
+  runs both verifiers over the golden chains plus one-field mutations and CI
+  fails on any disagreement — a case it does *not* cover is a good report.
 
 ## Scope notes
 

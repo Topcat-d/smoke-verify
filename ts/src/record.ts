@@ -9,6 +9,11 @@ import { canonicalize, sha256, type CanonValue, VERSION } from "./canonical.ts";
 export const SIGNATURE_ALG = "ECDSA-P256-SHA256";
 export const HASH_ALG = "SHA-256";
 export const HEADER_TYPE = "smoke-attest-header";
+export const PUBLIC_KEY_ALG = "P-256";
+export const SIG_ENCODING = "raw-rs";
+
+/** hex32 = exactly 64 lowercase hex characters (spec §"hex32"). */
+export const HEX32_RE = /^[0-9a-f]{64}$/;
 
 export const EVENT_TYPES = ["pre_tool_use", "post_tool_use", "session_start", "session_end"] as const;
 export const ACTORS = ["claude-code", "sdk", "user", "system"] as const;
