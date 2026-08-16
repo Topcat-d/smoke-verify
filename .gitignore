@@ -7,5 +7,9 @@ dist/
 venv/
 node_modules/
 .pytest_cache/
+.mypy_cache/
+.ruff_cache/
 *.tampered.jsonl
 audit.html
+# Written and removed by scripts/parity_check.py; only survives a hard crash.
+scripts/_parity_driver.mts

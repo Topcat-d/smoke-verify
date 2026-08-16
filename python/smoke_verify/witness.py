@@ -22,6 +22,7 @@ from __future__ import annotations
 import base64
 import secrets
 import subprocess
+import urllib.parse
 import urllib.request
 from dataclasses import dataclass
 from typing import Any, Optional, Sequence
@@ -59,7 +60,19 @@ class TSAClient:
     witness dict so the caller can record it loudly in the anchor.
     """
 
+    #: A timestamp authority is reached over HTTP(S) and nothing else.
+    #: urlopen() otherwise honours `file:`, `ftp:` and any registered handler,
+    #: so `--tsa-url file:///...` would read a local file and try to parse it as
+    #: a TimeStampResp. A witness is only meaningful if it came from a party the
+    #: operator does not control; a local path can never be that.
+    ALLOWED_SCHEMES = ("http", "https")
+
     def __init__(self, url: str, timeout_s: float = 10.0):
+        scheme = urllib.parse.urlparse(url).scheme.lower()
+        if scheme not in self.ALLOWED_SCHEMES:
+            raise ValueError(
+                f"TSA URL scheme {scheme or '(none)'!r} is not allowed — "
+                f"expected one of {self.ALLOWED_SCHEMES}")
         self.url = url
         self.timeout_s = timeout_s
 
@@ -68,13 +81,15 @@ class TSAClient:
             imprint = message_imprint_digest(head_entry_hash)
             nonce = secrets.randbits(64)
             req_der = build_timestamp_request(imprint, nonce=nonce, cert_req=True)
-            request = urllib.request.Request(
+            # noqa S310 on both lines: the scheme is allowlisted to http/https in
+            # __init__, so no file:/ftp:/data: handler is reachable here.
+            request = urllib.request.Request(  # noqa: S310
                 self.url,
                 data=req_der,
                 headers={"Content-Type": "application/timestamp-query"},
                 method="POST",
             )
-            with urllib.request.urlopen(request, timeout=self.timeout_s) as resp:
+            with urllib.request.urlopen(request, timeout=self.timeout_s) as resp:  # noqa: S310
                 body = resp.read()
             ts_resp = parse_timestamp_response(body)
             if not ts_resp.granted:
@@ -154,6 +169,15 @@ class WitnessCheck:
     signature_checked: bool = False
 
 
+def _opt_str(v: object) -> Optional[str]:
+    """Narrow a value out of the loosely-typed rfc3161 result dict.
+
+    Narrowing rather than casting: a non-string here means the token parser
+    returned something unexpected, and a WitnessCheck must not carry a
+    non-string where downstream formatting assumes text."""
+    return v if isinstance(v, str) else None
+
+
 def verify_anchor_witnesses(
     anchor: dict[str, Any],
     *,
@@ -215,16 +239,16 @@ def verify_anchor_witnesses(
             )
             if not res["valid"]:
                 checks.append(WitnessCheck(wtype, "invalid",
-                                           gen_time=res.get("gen_time"),
-                                           reason=res.get("reason")))
+                                           gen_time=_opt_str(res.get("gen_time")),
+                                           reason=_opt_str(res.get("reason"))))
                 ok = False
             elif res["signature_checked"]:
                 checks.append(WitnessCheck(wtype, "verified",
-                                           gen_time=res.get("gen_time"),
+                                           gen_time=_opt_str(res.get("gen_time")),
                                            signature_checked=True))
             else:
                 checks.append(WitnessCheck(
-                    wtype, "unverified", gen_time=res.get("gen_time"),
+                    wtype, "unverified", gen_time=_opt_str(res.get("gen_time")),
                     reason="no pinned TSA key — token is structurally sound and "
                            "binds this head, but its signer is UNVERIFIED"))
                 if not allow_unverified:

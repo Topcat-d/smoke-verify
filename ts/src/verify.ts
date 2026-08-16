@@ -7,7 +7,10 @@
 import { createPublicKey, verify as cryptoVerify } from "node:crypto";
 import { readFileSync } from "node:fs";
 
-import { DOMAIN_TAG, entryHash, parseLossless, sha256 } from "./canonical.ts";
+import { DOMAIN_TAG, entryHash, parseLossless, sha256, VERSION } from "./canonical.ts";
+import {
+  HASH_ALG, HEX32_RE, PUBLIC_KEY_ALG, SIGNATURE_ALG, SIG_ENCODING, validateRecord,
+} from "./record.ts";
 
 export interface VerifyResult {
   ok: boolean;
@@ -41,23 +44,60 @@ const RECORD_FIELDS = [
   "repo", "prev_entry_hash", "signer_key_id",
 ];
 
-/** Structural validation before any crypto: returns an error string or null. */
+/**
+ * Structural validation before any crypto: returns an error string or null.
+ *
+ * Mirrors the Python parser field-for-field. Both verifiers must reject the
+ * SAME inputs — a log one accepts and the other rejects is the
+ * cross-implementation divergence SECURITY.md asks people to report, and it is
+ * a real bug regardless of which side is the lenient one.
+ */
 function envelopeShapeError(env: any): string | null {
   if (env == null || typeof env !== "object") return "envelope is not an object";
   for (const k of ["record", "entry_hash", "signature", "public_key"]) {
     if (!(k in env)) return `missing ${k}`;
   }
+  if (!HEX32_RE.test(env.entry_hash)) return "entry_hash must be 64 lowercase hex chars";
+
   const rec = env.record;
   if (rec == null || typeof rec !== "object") return "record is not an object";
   for (const f of RECORD_FIELDS) if (!(f in rec)) return `record missing ${f}`;
   for (const f of Object.keys(rec)) if (!RECORD_FIELDS.includes(f)) return `record has unknown field ${f}`;
-  for (const k of ["alg", "r", "s", "encoding"]) if (!(k in env.signature)) return `signature missing ${k}`;
-  for (const k of ["key_id", "alg", "spki_sha256"]) if (!(k in env.public_key)) return `public_key missing ${k}`;
+  // Field PRESENCE is not field VALIDITY. Python runs the full record
+  // validation (enums, hex32 widths, uint64 ranges) on every parse; this port
+  // shipped `validateRecord` but never called it from the verify path, so a
+  // signed record carrying e.g. actor "hacker" verified here and was rejected
+  // there. Same bytes, different verdicts.
+  try {
+    validateRecord(rec);
+  } catch (e) {
+    return `${e instanceof Error ? e.message : e}`;
+  }
+
+  // `in` on a null throws — a crafted "signature": null crashed the verifier
+  // with an uncaught TypeError instead of failing closed with a reason.
+  const sig = env.signature;
+  if (sig == null || typeof sig !== "object") return "signature is not an object";
+  for (const k of ["alg", "r", "s", "encoding"]) if (!(k in sig)) return `signature missing ${k}`;
+  if (sig.alg !== SIGNATURE_ALG) return `signature.alg must be ${SIGNATURE_ALG}, got ${sig.alg}`;
+  if (sig.encoding !== SIG_ENCODING) return `signature.encoding must be ${SIG_ENCODING}, got ${sig.encoding}`;
+  // Strict hex32 rather than leaning on Buffer.from(x,"hex") — that silently
+  // TRUNCATES at the first invalid char (" ab…" -> 0 bytes) instead of
+  // rejecting, which is how this diverged from Python's lenient int(x, 16).
+  if (!HEX32_RE.test(sig.r)) return "signature.r must be 64 lowercase hex chars";
+  if (!HEX32_RE.test(sig.s)) return "signature.s must be 64 lowercase hex chars";
+
+  const pk = env.public_key;
+  if (pk == null || typeof pk !== "object") return "public_key is not an object";
+  for (const k of ["key_id", "alg", "spki_sha256"]) if (!(k in pk)) return `public_key missing ${k}`;
+  if (pk.alg !== PUBLIC_KEY_ALG) return `public_key.alg must be ${PUBLIC_KEY_ALG}, got ${pk.alg}`;
+  if (!HEX32_RE.test(pk.spki_sha256)) return "public_key.spki_sha256 must be 64 lowercase hex chars";
   return null;
 }
 
 export function verifyChain(header: any, envelopes: any[], opts: VerifyOpts = {}): VerifyResult {
-  if (header == null || header.type !== "smoke-attest-header") return fail(0, null, "not a chain header");
+  if (header == null || typeof header !== "object") return fail(0, null, "not a chain header");
+  if (header.type !== "smoke-attest-header") return fail(0, null, "not a chain header");
   const keyId: string = header.key_id;
 
   if (opts.trustedSpkiSha256 != null && header.spki_sha256 !== opts.trustedSpkiSha256) {
@@ -65,6 +105,30 @@ export function verifyChain(header: any, envelopes: any[], opts: VerifyOpts = {}
   }
   if (opts.trustedKeyId != null && header.key_id !== opts.trustedKeyId) {
     return fail(0, null, `header key_id ${header.key_id} != trusted key_id ${opts.trustedKeyId}`, keyId);
+  }
+
+  // The header is UNSIGNED, so relabelling its version costs an attacker
+  // nothing. Refuse anything this port does not implement rather than
+  // verifying a v0.1 (or invented) log under v0 rules and printing VALID.
+  if (header.version !== VERSION) {
+    return fail(0, null,
+      `unsupported contract version ${header.version}: this TypeScript verifier implements ` +
+      `${VERSION} only (the Python verifier additionally covers smoke.attestation.v0.1)`, keyId);
+  }
+  // Declared-but-unchecked algorithm fields are claims the artifact makes and
+  // the verifier ignores. Not spec'd as required, so absent is fine; present
+  // and wrong is not. Mirrors the Python header parser.
+  if ("alg" in header && header.alg !== PUBLIC_KEY_ALG) {
+    return fail(0, null, `header.alg must be ${PUBLIC_KEY_ALG}, got ${header.alg}`, keyId);
+  }
+  if ("hash" in header && header.hash !== HASH_ALG) {
+    return fail(0, null, `header.hash must be ${HASH_ALG}, got ${header.hash}`, keyId);
+  }
+  if ("sig_alg" in header && header.sig_alg !== SIGNATURE_ALG) {
+    return fail(0, null, `header.sig_alg must be ${SIGNATURE_ALG}, got ${header.sig_alg}`, keyId);
+  }
+  if (typeof header.spki_der_hex !== "string" || !/^(?:[0-9a-f]{2})+$/.test(header.spki_der_hex)) {
+    return fail(0, null, "header.spki_der_hex must be an even-length lowercase hex string", keyId);
   }
 
   let spkiDer: Buffer;

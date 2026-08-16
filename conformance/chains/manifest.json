@@ -22,6 +22,15 @@
       "entries": 2,
       "ended": false,
       "session_id": "conformance-unended-0003"
+    },
+    "valid_v0_1.jsonl": {
+      "version": "smoke.attestation.v0.1",
+      "entries": 4,
+      "ended": true,
+      "session_id": "conformance-v0_1-0004",
+      "provenance_grade": "witnessed",
+      "signer_spki_sha256": "f758402958548503ac391ad9859dea4f8f1a2137d3cbee3069bc1f2a5ab23da9",
+      "note": "v0.1 record: privacy-preserving HMAC commitments + provenance_grade instead of plain *_sha256 (17 fields, domain tag SMOKE-AGENT-ATTESTATION-V0.1). Generated once by the private writer SDK under the SAME test signer as the v0 chains (seed above), with commit key (bytes 0..31) and pinned clock/event-ids; committed static. Signature bytes are not deterministic (random k), so regeneration verifies equivalently but is not byte-identical."
     }
   }
 }

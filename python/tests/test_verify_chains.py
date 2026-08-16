@@ -156,10 +156,12 @@ def test_diff_identical_and_after_edit(basic_chain, tmp_path):
 # --- version fail-closed ----------------------------------------------------
 
 def test_unknown_version_refused(basic_chain):
+    """v0.2 has no published spec/fixtures here — it must fail closed. (v0.1 is
+    now supported; its own conformance lives in test_verify_v0_1.py.)"""
     lines = _lines(basic_chain)
     head = json.loads(lines[0])
-    head["version"] = "smoke.attestation.v0.1"
+    head["version"] = "smoke.attestation.v0.2"
     lines[0] = json.dumps(head, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
     _write(basic_chain, lines)
-    with pytest.raises(UnknownVersionError, match="v0.1"):
+    with pytest.raises(UnknownVersionError, match="v0.2"):
         verify_log_any(basic_chain)

@@ -24,7 +24,7 @@ from cryptography.hazmat.primitives.asymmetric.utils import (
 )
 
 from .envelope import AttestationEnvelopeV0, ChainHeaderV0
-from .schema import AttestationError
+from .schema import VERSION, AttestationError
 from .keys import spki_fingerprint
 
 __all__ = ["VerifyResult", "verify_chain", "verify_log"]
@@ -74,6 +74,14 @@ def verify_chain(
     if trusted_key_id is not None and header.key_id != trusted_key_id:
         return _fail(0, None,
                      f"header key_id {header.key_id!r} != trusted key_id {trusted_key_id!r}",
+                     header.key_id)
+
+    # Belt and suspenders over the parser's own check: callers can hand us a
+    # ChainHeaderV0 they built directly, and a header naming another contract
+    # version must never be verified under v0 rules.
+    if header.version != VERSION:
+        return _fail(0, None,
+                     f"header version {header.version!r} is not {VERSION!r}",
                      header.key_id)
 
     # Load the chain's public key from the header and sanity-check its fingerprint.
